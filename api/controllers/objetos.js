@@ -12,6 +12,7 @@ const Barreraluz2 = require('../models/barreraluz2');
 const Barreraluz3 = require('../models/barreraluz3');
 const Barreraluz4 = require('../models/barreraluz4');
 const Barreraluz5 = require('../models/barreraluz5');
+const Barreraluz6 = require('../models/barreraluz6');
 
 
 exports.objeto_post = (req, res) => {
