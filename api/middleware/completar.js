@@ -11,6 +11,7 @@ const barreras = {
   Barreraluz3: "bar_luz3",
   Barreraluz4: "bar_luz4",
   Barreraluz5: "bar_luz5",
+  Barreraluz6: "bar_luz6",
 };
 
 module.exports = (req, res, next) => {

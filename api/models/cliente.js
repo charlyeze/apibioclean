@@ -112,6 +112,13 @@ properties.bar_luz5 = {
   required:false
 };
 
+properties.bar_luz6 = {
+  propiedad: "bar_luz6",
+  name: "Luz 6",
+  type: "Number",
+  required:false
+};
+
 properties.usuario = {
   propiedad: "usuario",
   name: "Usuario",
@@ -180,6 +187,13 @@ properties.ini_bar_luz4 = {
 properties.ini_bar_luz5 = {
   propiedad: "ini_bar_luz5",
   name: "Luz 5",
+  type: "Number",
+  required:false
+};
+
+properties.ini_bar_luz6 = {
+  propiedad: "ini_bar_luz6",
+  name: "Luz 6",
   type: "Number",
   required:false
 };
