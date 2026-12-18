@@ -63,6 +63,12 @@ exec 9>"$BACKUP_DIR/.lock"
 command -v flock >/dev/null 2>&1 && { flock -n 9 || fail "ya hay un deploy corriendo"; }
 
 PREV_FILE="$BACKUP_DIR/previous_commit"
+
+# Refspec explícito: git < 1.8.4 (CentOS 7) no crea origin/<rama> con un
+# `git fetch origin <rama>` simple.
+fetch_branch() {
+  git fetch -q origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
+}
 PRESERVE_TMP=""
 
 backup() {
@@ -136,11 +142,14 @@ if [ "$MODE" = "init" ]; then
   [ -d .git ] && fail "esta carpeta ya es un repo git; usá ./deploy.sh"
   pm2 describe "$PM2_NAME" >/dev/null 2>&1 || fail "no existe el proceso pm2 '$PM2_NAME'"
   backup
+  # Si algo falla antes de confirmar, no dejar un .git a medio crear
+  INIT_PENDING=1
+  trap 'if [ "${INIT_PENDING:-0}" = 1 ]; then rm -rf "$APP_DIR/.git"; fi' EXIT
   git init -q
   git config core.fileMode false
   git remote add origin "$REPO_URL"
   log "Descargando $REPO_URL ($BRANCH)..."
-  git fetch -q origin "$BRANCH" || { rm -rf .git; fail "no se pudo descargar el repo (¿deploy key / acceso?)"; }
+  fetch_branch || fail "no se pudo descargar el repo (¿deploy key / acceso?)"
   git reset -q "origin/$BRANCH"          # solo índice: no toca archivos todavía
   echo
   echo "Diferencias entre los archivos del servidor y el repo ($BRANCH):"
@@ -151,8 +160,9 @@ if [ "$MODE" = "init" ]; then
   echo
   read -r -p "¿Aplicar la versión del repo? [s/N] " ok
   if [ "$ok" != "s" ] && [ "$ok" != "S" ]; then
-    rm -rf .git; log "Cancelado, no se tocó nada."; exit 0
+    log "Cancelado, no se tocó nada."; exit 0
   fi
+  INIT_PENDING=0
   save_preserved
   git reset -q --hard "origin/$BRANCH"
   restore_preserved
@@ -190,7 +200,7 @@ if [ "$MODE" = "rollback" ]; then
 fi
 
 # ------------------------------ update/check --------------------------------
-git fetch -q origin "$BRANCH"
+fetch_branch
 CUR="$(git rev-parse HEAD)"
 NEW="$(git rev-parse "origin/$BRANCH")"
 
@@ -203,9 +213,12 @@ git log --oneline "$CUR..$NEW" | sed 's/^/    /'
 [ "$MODE" = "check" ] && exit 0
 
 # Cambios hechos a mano en el servidor sobre archivos del repo
-EXCLUDES=()
-for f in ${PRESERVE[@]+"${PRESERVE[@]}"}; do EXCLUDES+=(":(exclude)$f"); done
-LOCAL_CHANGES="$(git status --porcelain --untracked-files=no -- . ${EXCLUDES[@]+"${EXCLUDES[@]}"})"
+# (sin pathspec ":(exclude)", que git viejo no soporta)
+LOCAL_CHANGES="$(git status --porcelain --untracked-files=no)"
+for f in ${PRESERVE[@]+"${PRESERVE[@]}"}; do
+  LOCAL_CHANGES="$(printf '%s\n' "$LOCAL_CHANGES" | grep -vxF " M $f" | grep -vxF "M  $f" | grep -vxF "MM $f" || true)"
+done
+LOCAL_CHANGES="$(printf '%s\n' "$LOCAL_CHANGES" | sed '/^$/d')"
 if [ -n "$LOCAL_CHANGES" ] && [ "$FORCE" -eq 0 ]; then
   echo "$LOCAL_CHANGES" | sed 's/^/    /'
   fail "hay archivos modificados a mano en el servidor (quedan en el backup si usás --force)"
